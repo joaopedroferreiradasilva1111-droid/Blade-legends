@@ -1,0 +1,1389 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Blade Spinner Top-Down</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body, html { width: 100%; height: 100%; overflow: hidden; background: #0a0a0f; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    #game-container { position: relative; width: 100vw; height: 100vh; }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    /* Tela de Alerta de Orientação (Modo Retrato) */
+    #rotate-warning {
+      position: absolute; top: 0; left: 0; width: 100vw; height: 100vh;
+      background: rgba(10, 10, 15, 0.98); color: #f1c40f; display: none;
+      flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; z-index: 1000; padding: 20px; font-weight: bold;
+      backdrop-filter: blur(8px);
+    }
+    #rotate-warning span { font-size: 56px; margin-bottom: 16px; animation: pulse 1.5s infinite; }
+    @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.15); } 100% { transform: scale(1); } }
+
+    /* HUD Existente */
+    #ui-hud {
+      position: absolute; top: 12px; left: 12px; color: #fff; pointer-events: none;
+      display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: bold;
+      z-index: 10;
+    }
+    .bar-bg { width: 180px; height: 14px; background: rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.2); border-radius: 6px; overflow: hidden; }
+    .bar-fill { height: 100%; width: 100%; transition: width 0.15s ease-out; }
+    #hp-bar { background: linear-gradient(90deg, #e74c3c, #ff6b6b); }
+    #xp-bar { background: linear-gradient(90deg, #2980b9, #3498db); }
+    #wave-text { color: #9b59b6; font-size: 12px; margin-top: 2px; }
+
+    /* Botão de Configurações */
+    #btn-settings {
+      position: absolute; top: 12px; right: 12px; z-index: 20;
+      width: 44px; height: 44px; border-radius: 50%; background: rgba(20,20,30,0.8);
+      border: 2px solid rgba(255,255,255,0.3); color: #fff; font-size: 20px;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      backdrop-filter: blur(4px);
+    }
+    #btn-settings:active { transform: scale(0.95); background: rgba(40,40,60,0.9); }
+
+    #btn-sound {
+      position: absolute; top: 64px; right: 12px; z-index: 20;
+      width: 44px; height: 44px; border-radius: 50%; background: rgba(20,20,30,0.8);
+      border: 2px solid rgba(255,255,255,0.3); color: #fff; font-size: 18px;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      backdrop-filter: blur(4px);
+    }
+    #btn-sound:active { transform: scale(0.95); background: rgba(40,40,60,0.9); }
+
+    /* Controle Joystick */
+    #joystick-zone {
+      position: absolute; bottom: 24px; left: 24px; width: 120px; height: 120px;
+      background: rgba(255, 255, 255, 0.08); border: 2px solid rgba(255, 255, 255, 0.25);
+      border-radius: 50%; touch-action: none; z-index: 10;
+    }
+    #joystick-stick {
+      position: absolute; top: 35px; left: 35px; width: 50px; height: 50px;
+      background: rgba(255, 255, 255, 0.4); border: 2px solid rgba(255, 255, 255, 0.8);
+      border-radius: 50%; pointer-events: none;
+    }
+
+    /* Minimapa */
+    #minimap {
+      position: absolute; bottom: 24px; right: 12px; width: 130px; height: 130px;
+      background: rgba(10,10,18,0.75); border: 2px solid rgba(255,255,255,0.3);
+      border-radius: 10px; z-index: 10; backdrop-filter: blur(3px);
+    }
+
+    /* MODAIS / OVERLAYS */
+    .modal-overlay {
+      position: absolute; top: 0; left: 0; width: 100vw; height: 100vh;
+      background: rgba(5, 5, 10, 0.88); z-index: 100; display: none;
+      align-items: center; justify-content: center; backdrop-filter: blur(6px);
+    }
+    .modal-box {
+      background: #141622; border: 2px solid #2a2e45; border-radius: 12px;
+      padding: 20px; width: 90%; max-width: 480px; color: #fff; text-align: center;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.8); max-height: 90vh; overflow-y: auto;
+    }
+    .modal-box h2 { font-size: 22px; margin-bottom: 15px; color: #f1c40f; text-transform: uppercase; letter-spacing: 1px; }
+
+    /* Grid de Skins */
+    .skins-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 15px; }
+    .skin-card {
+      background: #1e2235; border: 2px solid #2c324b; border-radius: 8px;
+      padding: 10px; cursor: pointer; display: flex; flex-direction: column;
+      align-items: center; gap: 6px; transition: transform 0.1s, border-color 0.2s;
+    }
+    .skin-card:active { transform: scale(0.96); }
+    .skin-card.selected { border-color: #00d2d3; background: #252d48; }
+    .skin-card.upload-card { border-style: dashed; border-color: #4a5175; }
+    .skin-card.upload-card:active { border-color: #00d2d3; }
+    .skin-preview-img { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; border: 2px solid #00d2d3; }
+    .skin-preview { width: 32px; height: 32px; border-radius: 50%; }
+    .skin-name { font-size: 11px; font-weight: bold; color: #ddd; }
+
+    .btn-close {
+      background: #e74c3c; border: none; color: #fff; padding: 10px 20px;
+      font-weight: bold; border-radius: 6px; cursor: pointer; margin-top: 10px;
+    }
+    .btn-restart {
+      background: linear-gradient(135deg, #00d2d3, #0984e3); border: none; color: #fff;
+      padding: 12px 26px; font-weight: bold; font-size: 15px; border-radius: 8px;
+      cursor: pointer; margin-top: 14px; letter-spacing: 0.5px;
+    }
+    .btn-restart:active { transform: scale(0.96); }
+
+    /* TELA DE EVOLUÇÃO (LEVEL UP) */
+    .upgrade-grid { display: flex; flex-direction: column; gap: 12px; margin-top: 15px; }
+    .upgrade-card {
+      background: linear-gradient(135deg, #1e2235, #252a40);
+      border: 2px solid #3a4161; border-radius: 10px; padding: 14px;
+      cursor: pointer; text-align: left; transition: all 0.2s ease;
+      display: flex; align-items: center; gap: 12px;
+    }
+    .upgrade-card:hover, .upgrade-card:active {
+      border-color: #f1c40f; transform: translateY(-2px);
+      box-shadow: 0 4px 15px rgba(241, 196, 15, 0.25); background: #2a314d;
+    }
+    .upgrade-icon { font-size: 28px; line-height: 1; }
+    .upgrade-info { flex: 1; }
+    .upgrade-title { font-size: 15px; font-weight: bold; color: #00d2d3; margin-bottom: 2px; }
+    .upgrade-desc { font-size: 12px; color: #bbb; }
+
+    /* BANNER DE LEVEL UP COM GLOW */
+    #levelup-banner {
+      position: absolute; top: 30%; left: 50%; transform: translate(-50%, -50%) scale(0.8);
+      font-size: 42px; font-weight: 900; color: #f1c40f; font-family: sans-serif;
+      text-transform: uppercase; letter-spacing: 2px; text-shadow: 0 0 10px #f1c40f, 0 0 20px #f39c12, 0 0 30px #e67e22;
+      pointer-events: none; opacity: 0; z-index: 50; transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+    #levelup-banner.active { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+
+    #gameover-stats { text-align: left; background: #1a1d2e; border-radius: 8px; padding: 12px; margin-top: 12px; font-size: 14px; }
+    #gameover-stats div { display: flex; justify-content: space-between; padding: 4px 0; color: #ccc; }
+    #gameover-stats span { color: #00d2d3; font-weight: bold; }
+  </style>
+</head>
+<body>
+
+<!-- Tela de Pausa/Alerta para Orientação Vertical -->
+<div id="rotate-warning">
+  <span>📱🔄</span>
+  <h2>GIRE O CELULAR PARA JOGAR</h2>
+  <p style="color: #aaa; margin-top: 8px; font-weight: normal; max-width: 300px;">
+    O jogo está pausado. Alterne para o modo horizontal (paisagem) para continuar.
+  </p>
+</div>
+
+<div id="game-container">
+  <canvas id="canvas"></canvas>
+
+  <div id="ui-hud">
+    <div>VIDA DO JOGADOR</div>
+    <div class="bar-bg"><div id="hp-bar" class="bar-fill"></div></div>
+    <div>PROGRESSO (XP)</div>
+    <div class="bar-bg"><div id="xp-bar" class="bar-fill"></div></div>
+    <div id="stats-text" style="margin-top: 4px; color: #f1c40f;">LVL: 1 | Moedas: 0</div>
+    <div id="wave-text">Onda 1</div>
+  </div>
+
+  <button id="btn-settings">⚙️</button>
+  <button id="btn-sound">🔊</button>
+
+  <div id="joystick-zone"><div id="joystick-stick"></div></div>
+
+  <canvas id="minimap"></canvas>
+
+  <!-- Banner de Animação de Level Up -->
+  <div id="levelup-banner">NÍVEL 1!</div>
+</div>
+
+<!-- MODAL SELEÇÃO DE EVOLUÇÃO -->
+<div id="modal-upgrade" class="modal-overlay">
+  <div class="modal-box">
+    <h2 id="upgrade-modal-title">NOVO NÍVEL ALCANÇADO!</h2>
+    <p style="font-size: 13px; color: #aaa;">Escolha 1 melhoria para evoluir:</p>
+    <div id="upgrades-container" class="upgrade-grid"></div>
+  </div>
+</div>
+
+<!-- MODAL CONFIGURAÇÕES / SKINS -->
+<div id="modal-settings" class="modal-overlay">
+  <div class="modal-box">
+    <h2>Configurações</h2>
+    <h3 style="font-size: 14px; color: #aaa; margin-bottom: 10px;">SELECIONE A SKIN DA BOLA</h3>
+    <div id="skins-container" class="skins-grid"></div>
+    <input type="file" id="skin-upload-input" accept="image/*" style="display:none">
+    <p id="upload-status" style="font-size: 11px; color: #7f8c8d; margin-top: -6px; margin-bottom: 10px;"></p>
+    <button class="btn-close" id="btn-close-settings">FECHAR</button>
+  </div>
+</div>
+
+<!-- MODAL GAME OVER -->
+<div id="modal-gameover" class="modal-overlay">
+  <div class="modal-box">
+    <h2 style="color:#e74c3c;">SUA LÂMINA FOI DESTRUÍDA</h2>
+    <div id="gameover-stats"></div>
+    <button class="btn-restart" id="btn-restart">JOGAR NOVAMENTE</button>
+  </div>
+</div>
+
+<script>
+// --- BANCO DE SKINS DO JOGADOR ---
+const SKINS = {
+  padrao:  { name: 'Padrão',  color: '#2ecc71', innerColor: '#27ae60', type: 'solid' },
+  fogo:    { name: 'Fogo',    color: '#e67e22', innerColor: '#f1c40f', type: 'fire' },
+  gelo:    { name: 'Gelo',    color: '#00d2d3', innerColor: '#ffffff', type: 'ice' },
+  energia: { name: 'Energia', color: '#9b59b6', innerColor: '#8e44ad', type: 'energy' },
+  robo:    { name: 'Robô',    color: '#7f8c8d', innerColor: '#bdc3c7', type: 'robot' },
+  cristal: { name: 'Cristal', color: '#ff9ff3', innerColor: '#f368e0', type: 'crystal' }
+};
+
+let selectedSkinKey = localStorage.getItem('blade_spinner_skin') || 'padrao';
+
+// Recupera uma foto personalizada salva anteriormente (se houver)
+try {
+  const storedImg = localStorage.getItem('blade_spinner_custom_img');
+  if (storedImg) {
+    const preImg = new Image();
+    preImg.src = storedImg;
+    SKINS.custom = { name: 'Sua Foto', type: 'custom', img: preImg, color: '#555', innerColor: '#888' };
+  }
+} catch (e) { /* localStorage indisponível, ignora */ }
+
+if (!SKINS[selectedSkinKey]) selectedSkinKey = 'padrao';
+
+// --- ESTADO DO JOGO E PAUSA ---
+let isPaused = false;
+let isMenuOpen = false;
+let isUpgradeMenuOpen = false;
+let isGameOver = false;
+let waveNumber = 1;
+let waveTimer = 0;
+let frameCount = 0;
+const WAVE_INTERVAL = 600; // frames (~10s a 60fps) — reforços chegam com mais calma
+
+function checkOrientation() {
+  const warning = document.getElementById('rotate-warning');
+  if (window.innerHeight > window.innerWidth) {
+    warning.style.display = 'flex';
+    isPaused = true;
+  } else {
+    warning.style.display = 'none';
+    if (!isMenuOpen && !isUpgradeMenuOpen && !isGameOver) isPaused = false;
+  }
+}
+window.addEventListener('resize', () => {
+  resizeCanvas();
+  checkOrientation();
+});
+
+// --- ENGINE CANVAS ---
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const minimap = document.getElementById('minimap');
+const mctx = minimap.getContext('2d');
+
+function resizeCanvas() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  minimap.width = minimap.clientWidth;
+  minimap.height = minimap.clientHeight;
+}
+resizeCanvas();
+
+// --- SOM (Web Audio API - sem arquivos externos) ---
+let audioCtx = null;
+let soundOn = true;
+function ensureAudio() {
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+    catch (e) { audioCtx = null; }
+  }
+}
+function playTone(freq, duration, type = 'sine', vol = 0.15) {
+  if (!soundOn) return;
+  ensureAudio();
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.value = freq;
+  gain.gain.value = vol;
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + duration);
+}
+const sfx = {
+  hit: () => playTone(180, 0.08, 'square', 0.08),
+  crit: () => playTone(320, 0.12, 'square', 0.12),
+  hurt: () => playTone(110, 0.15, 'sawtooth', 0.14),
+  coin: () => playTone(660, 0.09, 'triangle', 0.08),
+  levelup: () => { playTone(523, 0.12, 'sine', 0.15); setTimeout(() => playTone(784, 0.18, 'sine', 0.15), 100); },
+  bossDeath: () => { playTone(80, 0.5, 'sawtooth', 0.2); setTimeout(() => playTone(60, 0.4, 'sawtooth', 0.18), 150); },
+  gameover: () => { playTone(220, 0.3, 'sawtooth', 0.15); setTimeout(() => playTone(140, 0.5, 'sawtooth', 0.15), 200); }
+};
+document.getElementById('btn-sound').onclick = () => {
+  soundOn = !soundOn;
+  ensureAudio();
+  document.getElementById('btn-sound').innerText = soundOn ? '🔊' : '🔇';
+};
+
+// --- MAPA GRANDE E COLISÕES SUAVES ---
+const TILE_SIZE = 48;
+const MAP_COLS = 60;
+const MAP_ROWS = 60;
+
+const mapGrid = [];
+for (let r = 0; r < MAP_ROWS; r++) {
+  const row = [];
+  for (let c = 0; c < MAP_COLS; c++) {
+    if (r === 0 || r === MAP_ROWS - 1 || c === 0 || c === MAP_COLS - 1) {
+      row.push(1);
+    } else if (Math.random() < 0.04 && (r > 4 || c > 4)) {
+      row.push(1);
+    } else {
+      row.push(0);
+    }
+  }
+  mapGrid.push(row);
+}
+
+function resolveWallCollision(entity) {
+  const left = Math.max(0, Math.floor((entity.x - entity.radius) / TILE_SIZE));
+  const right = Math.min(MAP_COLS - 1, Math.floor((entity.x + entity.radius) / TILE_SIZE));
+  const top = Math.max(0, Math.floor((entity.y - entity.radius) / TILE_SIZE));
+  const bottom = Math.min(MAP_ROWS - 1, Math.floor((entity.y + entity.radius) / TILE_SIZE));
+
+  for (let r = top; r <= bottom; r++) {
+    for (let c = left; c <= right; c++) {
+      if (mapGrid[r][c] === 1) {
+        const nearestX = Math.max(c * TILE_SIZE, Math.min(entity.x, (c + 1) * TILE_SIZE));
+        const nearestY = Math.max(r * TILE_SIZE, Math.min(entity.y, (r + 1) * TILE_SIZE));
+        const distX = entity.x - nearestX;
+        const distY = entity.y - nearestY;
+        const distance = Math.hypot(distX, distY);
+
+        if (distance < entity.radius && distance > 0) {
+          const overlap = entity.radius - distance;
+          entity.x += (distX / distance) * overlap;
+          entity.y += (distY / distance) * overlap;
+        }
+      }
+    }
+  }
+}
+
+function findOpenTile(minDistFromPlayer = 0) {
+  for (let tries = 0; tries < 200; tries++) {
+    const rx = Math.floor(Math.random() * (MAP_COLS - 4)) + 2;
+    const ry = Math.floor(Math.random() * (MAP_ROWS - 4)) + 2;
+    if (mapGrid[ry][rx] === 0) {
+      const wx = rx * TILE_SIZE, wy = ry * TILE_SIZE;
+      if (Math.hypot(wx - player.x, wy - player.y) >= minDistFromPlayer) return { x: wx, y: wy };
+    }
+  }
+  return { x: TILE_SIZE * 2, y: TILE_SIZE * 2 };
+}
+
+// --- CONTROLE DE JOYSTICK ---
+let joyInput = { x: 0, y: 0 };
+const joyZone = document.getElementById('joystick-zone');
+const joyStick = document.getElementById('joystick-stick');
+let joyActive = false;
+
+joyZone.addEventListener('pointerdown', e => { joyActive = true; ensureAudio(); updateJoy(e); });
+window.addEventListener('pointermove', e => { if (joyActive) updateJoy(e); });
+window.addEventListener('pointerup', () => {
+  joyActive = false;
+  joyInput = { x: 0, y: 0 };
+  joyStick.style.left = '35px';
+  joyStick.style.top = '35px';
+});
+
+function updateJoy(e) {
+  const rect = joyZone.getBoundingClientRect();
+  const cX = rect.left + rect.width / 2;
+  const cY = rect.top + rect.height / 2;
+  let dx = e.clientX - cX;
+  let dy = e.clientY - cY;
+  const dist = Math.hypot(dx, dy);
+  const maxR = rect.width / 2;
+
+  if (dist > maxR) {
+    dx = (dx / dist) * maxR;
+    dy = (dy / dist) * maxR;
+  }
+  joyStick.style.left = `${35 + dx}px`;
+  joyStick.style.top = `${35 + dy}px`;
+  joyInput.x = dx / maxR;
+  joyInput.y = dy / maxR;
+}
+
+// --- PARTÍCULAS (com fade suave) ---
+const particles = [];
+function addSpark(x, y, color, count = 6, speed = 6) {
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x, y,
+      vx: (Math.random() - 0.5) * speed,
+      vy: (Math.random() - 0.5) * speed,
+      life: 20,
+      maxLife: 20,
+      size: 2 + Math.random() * 2,
+      color
+    });
+  }
+}
+
+// --- POEIRA AMBIENTE (decoração de fundo) ---
+const ambientDust = [];
+for (let i = 0; i < 140; i++) {
+  ambientDust.push({
+    x: Math.random() * MAP_COLS * TILE_SIZE,
+    y: Math.random() * MAP_ROWS * TILE_SIZE,
+    r: 0.6 + Math.random() * 1.4,
+    phase: Math.random() * Math.PI * 2,
+    speed: 0.15 + Math.random() * 0.25
+  });
+}
+
+// --- RASTRO DE MOVIMENTO E CONFETE ---
+const trailParticles = [];
+const confetti = [];
+function addConfettiBurst(x, y) {
+  const colors = ['#f1c40f', '#00d2d3', '#e74c3c', '#9b59b6', '#2ecc71'];
+  for (let i = 0; i < 26; i++) {
+    confetti.push({
+      x, y,
+      vx: (Math.random() - 0.5) * 7,
+      vy: -2 - Math.random() * 4,
+      rot: Math.random() * Math.PI * 2,
+      rotSpeed: (Math.random() - 0.5) * 0.3,
+      size: 4 + Math.random() * 3,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      life: 55, maxLife: 55
+    });
+  }
+}
+
+// --- NÚMEROS FLUTUANTES (dano / xp / moedas) ---
+const floatingTexts = [];
+function addFloatingText(x, y, text, color, size = 14) {
+  floatingTexts.push({ x, y, text, color, size, life: 45, maxLife: 45, vy: -1.1 });
+}
+
+// --- TREMOR DE TELA ---
+let shakeIntensity = 0;
+function addShake(amount) { shakeIntensity = Math.min(18, shakeIntensity + amount); }
+
+// --- MOEDAS FÍSICAS NO MUNDO ---
+const worldCoins = [];
+function spawnCoins(x, y, amount) {
+  const count = Math.min(amount, 8);
+  for (let i = 0; i < count; i++) {
+    worldCoins.push({
+      x: x + (Math.random() - 0.5) * 20,
+      y: y + (Math.random() - 0.5) * 20,
+      value: Math.max(1, Math.round(amount / count)),
+      vx: (Math.random() - 0.5) * 3,
+      vy: (Math.random() - 0.5) * 3,
+      collected: false
+    });
+  }
+}
+
+// --- JOGADOR ---
+const player = {
+  x: 200,
+  y: 200,
+  vx: 0,
+  vy: 0,
+  baseRadius: 18,
+  radius: 18,
+  speed: 4.2,
+  angle: 0,
+  rotSpeed: 0.12,
+  bladeArc: Math.PI / 3,
+  bladeReach: 10,
+  baseDamage: 34,
+  damageMultiplier: 1.0,
+  critChance: 0,
+  hpRegen: 0.3,
+  pickupRange: 90,
+  hp: 130,
+  maxHp: 130,
+  xp: 0,
+  nextXp: 100,
+  lvl: 1,
+  coins: 0,
+  hitCooldown: 0,
+  enemiesKilled: 0,
+
+  update() {
+    this.angle += this.rotSpeed;
+    if (this.angle > Math.PI * 2) this.angle -= Math.PI * 2;
+    if (this.hitCooldown > 0) this.hitCooldown--;
+
+    if (this.hpRegen > 0 && this.hp < this.maxHp) {
+      this.hp = Math.min(this.maxHp, this.hp + (this.hpRegen / 60));
+    }
+
+    const targetVx = joyInput.x * this.speed;
+    const targetVy = joyInput.y * this.speed;
+    this.vx += (targetVx - this.vx) * 0.2;
+    this.vy += (targetVy - this.vy) * 0.2;
+
+    this.x += this.vx;
+    this.y += this.vy;
+
+    resolveWallCollision(this);
+
+    // Rastro sutil ao se mover
+    const moveSpeed = Math.hypot(this.vx, this.vy);
+    if (moveSpeed > 0.6 && Math.random() < 0.5) {
+      trailParticles.push({
+        x: this.x, y: this.y,
+        size: this.radius * 0.5,
+        life: 14, maxLife: 14,
+        color: SKINS[selectedSkinKey].color
+      });
+    }
+
+    // Atração e coleta de moedas
+    for (let i = worldCoins.length - 1; i >= 0; i--) {
+      const c = worldCoins[i];
+      const dist = Math.hypot(this.x - c.x, this.y - c.y);
+      if (dist < this.pickupRange) {
+        const pull = dist < this.pickupRange ? 0.18 : 0;
+        c.vx += ((this.x - c.x) / (dist || 1)) * pull * 4;
+        c.vy += ((this.y - c.y) / (dist || 1)) * pull * 4;
+      }
+      c.vx *= 0.9; c.vy *= 0.9;
+      c.x += c.vx; c.y += c.vy;
+
+      if (dist < this.radius + 4) {
+        this.coins += c.value;
+        addFloatingText(c.x, c.y - 10, `+${c.value}`, '#f1c40f', 12);
+        sfx.coin();
+        worldCoins.splice(i, 1);
+      }
+    }
+  },
+
+  isBladeHit(targetX, targetY) {
+    const angleToTarget = Math.atan2(targetY - this.y, targetX - this.x);
+    let diff = angleToTarget - this.angle;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    return Math.abs(diff) <= this.bladeArc / 2;
+  },
+
+  addXp(amount) {
+    this.xp += amount;
+    addFloatingText(this.x, this.y - 30, `+${amount} XP`, '#3498db', 13);
+    if (this.xp >= this.nextXp) {
+      this.xp -= this.nextXp;
+      this.lvl++;
+      this.nextXp = Math.floor(this.nextXp * 1.5);
+      // Crescimento gradual e limitado — não vira gigante de uma vez
+      this.radius = this.baseRadius + Math.min(this.lvl - 1, 28) * 0.35;
+      triggerLevelUpSequence();
+    }
+  }
+};
+
+// --- SISTEMA DE EVOLUÇÃO E UPGRADES ---
+const UPGRADE_POOL = [
+  {
+    id: 'blade_size',
+    icon: '⚔️',
+    title: 'Lâmina Maior',
+    getDesc: (lvl) => `Aumenta em +${Math.round(10 + lvl * 2)}% o tamanho e arco da lâmina.`,
+    apply: (lvl) => {
+      player.bladeReach *= 1 + (0.10 + lvl * 0.02);
+      player.bladeArc *= 1 + (0.05 + lvl * 0.01);
+    }
+  },
+  {
+    id: 'rot_speed',
+    icon: '🌀',
+    title: 'Rotação Veloz',
+    getDesc: (lvl) => `Lâmina gira +${Math.round(10 + lvl * 2)}% mais rápido.`,
+    apply: (lvl) => { player.rotSpeed *= 1 + (0.10 + lvl * 0.02); }
+  },
+  {
+    id: 'max_hp',
+    icon: '❤️',
+    title: 'Vida Máxima',
+    getDesc: (lvl) => `+${Math.round(20 + lvl * 5)} de vida máxima e recupera vida.`,
+    apply: (lvl) => {
+      const bonus = Math.round(20 + lvl * 5);
+      player.maxHp += bonus;
+      player.hp = Math.min(player.maxHp, player.hp + bonus);
+    }
+  },
+  {
+    id: 'move_speed',
+    icon: '👟',
+    title: 'Velocidade de Movimento',
+    getDesc: (lvl) => `+${Math.round(10 + lvl * 1.5)}% de velocidade de movimento.`,
+    apply: (lvl) => { player.speed *= 1 + (0.10 + lvl * 0.015); }
+  },
+  {
+    id: 'damage',
+    icon: '💥',
+    title: 'Aumento de Dano',
+    getDesc: (lvl) => `+${Math.round(15 + lvl * 3)}% de dano base.`,
+    apply: (lvl) => { player.baseDamage *= 1 + (0.15 + lvl * 0.03); }
+  },
+  {
+    id: 'blade_reach',
+    icon: '📐',
+    title: 'Alcance da Lâmina',
+    getDesc: (lvl) => `+${Math.round(10 + lvl * 2)}% de alcance extra da lâmina.`,
+    apply: (lvl) => { player.bladeReach += 3 + lvl; }
+  },
+  {
+    id: 'hp_regen',
+    icon: '🧪',
+    title: 'Regeneração Lenta',
+    getDesc: (lvl) => `Recupera +${(0.8 + lvl * 0.3).toFixed(1)} de vida por segundo.`,
+    apply: (lvl) => { player.hpRegen += (0.8 + lvl * 0.3); }
+  },
+  {
+    id: 'crit_chance',
+    icon: '🎯',
+    title: 'Ataque Crítico',
+    getDesc: (lvl) => `+${Math.round(5 + lvl * 1.5)}% de chance de dar dano duplo.`,
+    apply: (lvl) => { player.critChance += (0.05 + lvl * 0.015); }
+  },
+  {
+    id: 'pickup_range',
+    icon: '🧲',
+    title: 'Ímã de Moedas',
+    getDesc: (lvl) => `Coleta moedas e recursos de +${Math.round(25 + lvl * 5)}% mais longe.`,
+    apply: (lvl) => { player.pickupRange *= 1 + (0.25 + lvl * 0.05); }
+  }
+];
+
+function triggerLevelUpSequence() {
+  isUpgradeMenuOpen = true;
+  isPaused = true;
+  sfx.levelup();
+
+  showLevelUpAnimation(player.lvl);
+  openUpgradeModal();
+}
+
+function openUpgradeModal() {
+  const modal = document.getElementById('modal-upgrade');
+  const container = document.getElementById('upgrades-container');
+  const title = document.getElementById('upgrade-modal-title');
+
+  title.innerText = `NÍVEL ${player.lvl} ALCANÇADO!`;
+  container.innerHTML = '';
+
+  const shuffled = [...UPGRADE_POOL].sort(() => 0.5 - Math.random());
+  const options = shuffled.slice(0, 3);
+
+  options.forEach(opt => {
+    const card = document.createElement('div');
+    card.className = 'upgrade-card';
+    card.innerHTML = `
+      <div class="upgrade-icon">${opt.icon}</div>
+      <div class="upgrade-info">
+        <div class="upgrade-title">${opt.title}</div>
+        <div class="upgrade-desc">${opt.getDesc(player.lvl)}</div>
+      </div>
+    `;
+    card.onclick = () => {
+      opt.apply(player.lvl);
+      modal.style.display = 'none';
+      isUpgradeMenuOpen = false;
+      checkOrientation();
+    };
+    container.appendChild(card);
+  });
+
+  modal.style.display = 'flex';
+}
+
+function showLevelUpAnimation(lvl) {
+  const banner = document.getElementById('levelup-banner');
+  banner.innerText = `NÍVEL ${lvl}!`;
+  banner.classList.add('active');
+
+  addSpark(player.x, player.y, '#f1c40f', 14, 8);
+  addSpark(player.x, player.y, '#00d2d3', 14, 8);
+  addConfettiBurst(player.x, player.y - 20);
+
+  setTimeout(() => {
+    banner.classList.remove('active');
+  }, 2000);
+}
+
+// --- INIMIGOS ---
+class Enemy {
+  constructor(x, y, type) {
+    this.x = x;
+    this.y = y;
+    this.vx = 0;
+    this.vy = 0;
+    this.type = type;
+    this.hitCooldown = 0;
+
+    // Escala leve de dificuldade com a onda atual (bem mais suave agora)
+    const waveScale = 1 + (waveNumber - 1) * 0.035;
+
+    if (type === 'easy') {
+      this.radius = 15;
+      this.speed = 1.7;
+      this.rotSpeed = 0.06;
+      this.hp = 30 * waveScale;
+      this.color = '#e67e22';
+      this.accuracy = 0.12;
+      this.damage = 7;
+    } else if (type === 'medium') {
+      this.radius = 17;
+      this.speed = 2.3;
+      this.rotSpeed = 0.10;
+      this.hp = 55 * waveScale;
+      this.color = '#e74c3c';
+      this.accuracy = 0.45;
+      this.damage = 9;
+    } else if (type === 'hard') {
+      this.radius = 19;
+      this.speed = 3.0;
+      this.rotSpeed = 0.14;
+      this.hp = 85 * waveScale;
+      this.color = '#c0392b';
+      this.accuracy = 0.7;
+      this.damage = 12;
+    } else { // BOSS
+      this.radius = 32;
+      this.speed = 1.6;
+      this.rotSpeed = 0.07;
+      this.hp = 380 * waveScale;
+      this.color = '#8e44ad';
+      this.accuracy = 0.65;
+      this.damage = 18;
+    }
+
+    this.maxHp = this.hp;
+    this.angle = Math.random() * Math.PI * 2;
+    this.bladeArc = Math.PI / 3;
+    this.bladeReach = 8;
+
+    // IA: alvo atual (jogador ou outro inimigo) e comportamento de vagar
+    this.target = null;
+    this.retargetTimer = Math.floor(Math.random() * 30);
+    this.wanderAngle = Math.random() * Math.PI * 2;
+    this.wanderTimer = 60 + Math.floor(Math.random() * 60);
+    // Chance de brigar com outro inimigo em vez de focar sempre no jogador
+    this.rivalry = type === 'boss' ? 0.12 : 0.4;
+  }
+
+  chooseTarget() {
+    const distToPlayer = Math.hypot(player.x - this.x, player.y - this.y);
+    let nearestEnemy = null;
+    let nearestDist = Infinity;
+    for (const other of enemies) {
+      if (other === this) continue;
+      const d = Math.hypot(other.x - this.x, other.y - this.y);
+      if (d < nearestDist) { nearestDist = d; nearestEnemy = other; }
+    }
+
+    // Se outro inimigo está bem perto, chance de brigar com ele em vez do jogador
+    if (nearestEnemy && nearestDist < 240 && Math.random() < this.rivalry) {
+      this.target = nearestEnemy;
+    } else if (distToPlayer < 420) {
+      this.target = player;
+    } else {
+      this.target = null; // ninguém por perto: vagar
+    }
+  }
+
+  update() {
+    this.angle += this.rotSpeed;
+    if (this.angle > Math.PI * 2) this.angle -= Math.PI * 2;
+    if (this.hitCooldown > 0) this.hitCooldown--;
+
+    this.retargetTimer--;
+    if (this.retargetTimer <= 0 || (this.target && this.target.hp <= 0)) {
+      this.chooseTarget();
+      this.retargetTimer = 45 + Math.floor(Math.random() * 30);
+    }
+
+    if (this.target) {
+      const t = this.target;
+      const distToTarget = Math.hypot(t.x - this.x, t.y - this.y);
+      const timeToReach = distToTarget / (this.speed * 60);
+      const acc = t === player ? this.accuracy : 0.5;
+      const predictedX = t.x + t.vx * timeToReach * 30 * acc;
+      const predictedY = t.y + t.vy * timeToReach * 30 * acc;
+
+      const dx = predictedX - this.x;
+      const dy = predictedY - this.y;
+      const len = Math.hypot(dx, dy) || 1;
+
+      this.vx += ((dx / len) * this.speed - this.vx) * 0.1;
+      this.vy += ((dy / len) * this.speed - this.vy) * 0.1;
+    } else {
+      // Vagar sem alvo
+      this.wanderTimer--;
+      if (this.wanderTimer <= 0) {
+        this.wanderAngle += (Math.random() - 0.5) * 2;
+        this.wanderTimer = 60 + Math.floor(Math.random() * 80);
+      }
+      const wSpeed = this.speed * 0.45;
+      this.vx += (Math.cos(this.wanderAngle) * wSpeed - this.vx) * 0.05;
+      this.vy += (Math.sin(this.wanderAngle) * wSpeed - this.vy) * 0.05;
+    }
+
+    this.x += this.vx;
+    this.y += this.vy;
+
+    resolveWallCollision(this);
+  }
+
+  isBladeHit(targetX, targetY) {
+    const angleToTarget = Math.atan2(targetY - this.y, targetX - this.x);
+    let diff = angleToTarget - this.angle;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    return Math.abs(diff) <= this.bladeArc / 2;
+  }
+}
+
+const enemies = [];
+const types = ['easy', 'medium', 'hard'];
+for (let i = 0; i < 10; i++) {
+  let rx = Math.floor(Math.random() * (MAP_COLS - 4)) + 2;
+  let ry = Math.floor(Math.random() * (MAP_ROWS - 4)) + 2;
+  if (mapGrid[ry][rx] === 0) {
+    enemies.push(new Enemy(rx * TILE_SIZE, ry * TILE_SIZE, types[Math.floor(Math.random() * types.length)]));
+  }
+}
+enemies.push(new Enemy((MAP_COLS - 6) * TILE_SIZE, (MAP_ROWS - 6) * TILE_SIZE, 'boss'));
+
+// --- ONDAS: mantém o jogo vivo, spawnando reforços periodicamente ---
+function spawnWaveEnemy() {
+  const maxEnemies = 10 + Math.min(waveNumber, 8);
+  if (enemies.length >= maxEnemies) return;
+
+  const pos = findOpenTile(350);
+  let type;
+  const bossChance = waveNumber >= 5 && waveNumber % 5 === 0 ? 0.1 : 0;
+  const r = Math.random();
+  if (r < bossChance) {
+    type = 'boss';
+  } else if (waveNumber < 4) {
+    type = types[0]; // só fáceis no começo
+  } else if (waveNumber < 7) {
+    type = types[Math.floor(Math.random() * 2)]; // easy/medium
+  } else {
+    type = types[Math.floor(Math.random() * types.length)];
+  }
+  enemies.push(new Enemy(pos.x, pos.y, type));
+}
+
+// --- COMBATE POR LÂMINA (jogador vs inimigo E inimigo vs inimigo) ---
+function resolvePlayerVsEnemy(e) {
+  const dist = Math.hypot(player.x - e.x, player.y - e.y);
+  const minCollisionDist = player.radius + e.radius;
+  if (dist >= minCollisionDist + player.bladeReach) return;
+
+  // 1. Jogador ataca o Inimigo
+  if (player.isBladeHit(e.x, e.y) && e.hitCooldown <= 0) {
+    let totalDmg = player.baseDamage * player.damageMultiplier;
+    const isCrit = Math.random() < player.critChance;
+    if (isCrit) totalDmg *= 2;
+
+    e.hp -= totalDmg;
+    e.hitCooldown = 15;
+    addSpark(e.x, e.y, isCrit ? '#ff0055' : '#f1c40f');
+    addFloatingText(e.x, e.y - e.radius - 6, Math.round(totalDmg), isCrit ? '#ff0055' : '#fff', isCrit ? 16 : 12);
+    isCrit ? sfx.crit() : sfx.hit();
+
+    const angle = Math.atan2(e.y - player.y, e.x - player.x);
+    e.x += Math.cos(angle) * 18;
+    e.y += Math.sin(angle) * 18;
+
+    if (e.hp <= 0 && !e._counted) {
+      e._counted = true;
+      player.addXp(e.type === 'boss' ? 250 : 35);
+      const coinAmount = e.type === 'boss' ? 100 : Math.floor(Math.random() * 6) + 2;
+      spawnCoins(e.x, e.y, coinAmount);
+      player.enemiesKilled++;
+      if (e.type === 'boss') {
+        addShake(16);
+        addSpark(e.x, e.y, '#8e44ad', 30, 10);
+        sfx.bossDeath();
+      } else {
+        addShake(4);
+      }
+    }
+  }
+
+  // 2. Inimigo ataca o Jogador
+  if (e.isBladeHit(player.x, player.y) && player.hitCooldown <= 0) {
+    const dmg = e.damage;
+    player.hp -= dmg;
+    player.hitCooldown = 20;
+    addSpark(player.x, player.y, '#e74c3c');
+    addFloatingText(player.x, player.y - player.radius - 6, `-${dmg}`, '#e74c3c', 14);
+    addShake(dmg / 2.5);
+    sfx.hurt();
+
+    const angle = Math.atan2(player.y - e.y, player.x - e.x);
+    player.x += Math.cos(angle) * 16;
+    player.y += Math.sin(angle) * 16;
+
+    if (player.hp <= 0 && !isGameOver) {
+      triggerGameOver();
+    }
+  }
+}
+
+function resolveEnemyVsEnemy(a, b) {
+  const dist = Math.hypot(a.x - b.x, a.y - b.y);
+  const combinedReach = a.radius + b.radius + Math.max(a.bladeReach, b.bladeReach);
+  if (dist >= combinedReach) return;
+
+  if (a.isBladeHit(b.x, b.y) && b.hitCooldown <= 0) {
+    b.hp -= a.damage;
+    b.hitCooldown = 15;
+    addSpark(b.x, b.y, '#ffa502', 4, 4);
+    const angle = Math.atan2(b.y - a.y, b.x - a.x);
+    b.x += Math.cos(angle) * 10;
+    b.y += Math.sin(angle) * 10;
+  }
+  if (b.isBladeHit(a.x, a.y) && a.hitCooldown <= 0) {
+    a.hp -= b.damage;
+    a.hitCooldown = 15;
+    addSpark(a.x, a.y, '#ffa502', 4, 4);
+    const angle = Math.atan2(a.y - b.y, a.x - b.x);
+    a.x += Math.cos(angle) * 10;
+    a.y += Math.sin(angle) * 10;
+  }
+}
+
+function processBladeCombat() {
+  enemies.forEach(e => resolvePlayerVsEnemy(e));
+
+  // Combate entre inimigos (só entre os que estão razoavelmente próximos, por performance)
+  for (let i = 0; i < enemies.length; i++) {
+    for (let j = i + 1; j < enemies.length; j++) {
+      const a = enemies[i], b = enemies[j];
+      if (Math.abs(a.x - b.x) > 120 || Math.abs(a.y - b.y) > 120) continue;
+      resolveEnemyVsEnemy(a, b);
+    }
+  }
+}
+
+function triggerGameOver() {
+  isGameOver = true;
+  isPaused = true;
+  sfx.gameover();
+  addShake(18);
+
+  const statsBox = document.getElementById('gameover-stats');
+  statsBox.innerHTML = `
+    <div>Nível alcançado <span>${player.lvl}</span></div>
+    <div>Onda <span>${waveNumber}</span></div>
+    <div>Inimigos derrotados <span>${player.enemiesKilled}</span></div>
+    <div>Moedas coletadas <span>${player.coins}</span></div>
+  `;
+  document.getElementById('modal-gameover').style.display = 'flex';
+}
+document.getElementById('btn-restart').onclick = () => location.reload();
+
+// --- RENDERIZAÇÃO DA SKIN DO JOGADOR ---
+function drawPlayerSkin(x, y, radius) {
+  const skin = SKINS[selectedSkinKey];
+
+  if (skin.type === 'fire') {
+    ctx.fillStyle = skin.color;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = skin.innerColor;
+    ctx.beginPath();
+    ctx.arc(x, y, radius * 0.6, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (skin.type === 'ice') {
+    ctx.fillStyle = skin.color;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  } else if (skin.type === 'robot') {
+    ctx.fillStyle = skin.color;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#333';
+    ctx.fillRect(x - radius/2, y - 3, radius, 6);
+  } else if (skin.type === 'crystal') {
+    ctx.fillStyle = skin.color;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = skin.innerColor;
+    ctx.beginPath();
+    ctx.arc(x + 2, y - 2, radius * 0.4, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (skin.type === 'custom' && skin.img && skin.img.complete && skin.img.naturalWidth > 0) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.clip();
+    ctx.drawImage(skin.img, x - radius, y - radius, radius * 2, radius * 2);
+    ctx.restore();
+    ctx.strokeStyle = player.hitCooldown % 4 > 1 ? '#fff' : '#00d2d3';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.stroke();
+  } else { // Sólido / Padrão
+    ctx.fillStyle = player.hitCooldown % 4 > 1 ? '#fff' : skin.color;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// --- SISTEMA DE CONFIGURAÇÕES & SKINS ---
+const modalSettings = document.getElementById('modal-settings');
+const btnSettings = document.getElementById('btn-settings');
+const btnCloseSettings = document.getElementById('btn-close-settings');
+const skinsContainer = document.getElementById('skins-container');
+
+function renderSkinMenu() {
+  skinsContainer.innerHTML = '';
+  Object.keys(SKINS).forEach(key => {
+    const skin = SKINS[key];
+    const card = document.createElement('div');
+    card.className = `skin-card ${key === selectedSkinKey ? 'selected' : ''}`;
+    const previewHtml = skin.type === 'custom' && skin.img
+      ? `<img class="skin-preview-img" src="${skin.img.src}">`
+      : `<div class="skin-preview" style="background: ${skin.color}; border: 2px solid ${skin.innerColor}"></div>`;
+    card.innerHTML = `${previewHtml}<div class="skin-name">${skin.name}</div>`;
+    card.onclick = () => {
+      selectedSkinKey = key;
+      localStorage.setItem('blade_spinner_skin', key);
+      renderSkinMenu();
+    };
+    skinsContainer.appendChild(card);
+  });
+
+  // Card para adicionar/trocar foto da galeria
+  const uploadCard = document.createElement('div');
+  uploadCard.className = 'skin-card upload-card';
+  uploadCard.innerHTML = `
+    <div class="skin-preview" style="background:#1e2235; display:flex; align-items:center; justify-content:center; font-size:16px;">📷</div>
+    <div class="skin-name">${SKINS.custom ? 'Trocar foto' : 'Sua foto'}</div>
+  `;
+  uploadCard.onclick = () => document.getElementById('skin-upload-input').click();
+  skinsContainer.appendChild(uploadCard);
+}
+
+function handleSkinImageUpload(file) {
+  const statusEl = document.getElementById('upload-status');
+  if (!file || !file.type.startsWith('image/')) {
+    if (statusEl) statusEl.innerText = 'Escolha um arquivo de imagem válido.';
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const rawImg = new Image();
+    rawImg.onload = () => {
+      // Recorta em quadrado central e reduz o tamanho antes de salvar
+      const SIZE = 220;
+      const off = document.createElement('canvas');
+      off.width = SIZE; off.height = SIZE;
+      const octx = off.getContext('2d');
+      const minSide = Math.min(rawImg.width, rawImg.height);
+      const sx = (rawImg.width - minSide) / 2;
+      const sy = (rawImg.height - minSide) / 2;
+      octx.drawImage(rawImg, sx, sy, minSide, minSide, 0, 0, SIZE, SIZE);
+      const dataUrl = off.toDataURL('image/jpeg', 0.85);
+
+      try {
+        localStorage.setItem('blade_spinner_custom_img', dataUrl);
+      } catch (e) {
+        if (statusEl) statusEl.innerText = 'Imagem grande demais para salvar, mas foi aplicada nesta sessão.';
+      }
+
+      const finalImg = new Image();
+      finalImg.onload = () => {
+        SKINS.custom = { name: 'Sua Foto', type: 'custom', img: finalImg, color: '#555', innerColor: '#888' };
+        selectedSkinKey = 'custom';
+        localStorage.setItem('blade_spinner_skin', 'custom');
+        renderSkinMenu();
+        if (statusEl) statusEl.innerText = 'Foto aplicada!';
+      };
+      finalImg.src = dataUrl;
+    };
+    rawImg.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+document.getElementById('skin-upload-input').addEventListener('change', (e) => {
+  if (e.target.files && e.target.files[0]) handleSkinImageUpload(e.target.files[0]);
+});
+
+btnSettings.onclick = () => {
+  isMenuOpen = true;
+  isPaused = true;
+  renderSkinMenu();
+  modalSettings.style.display = 'flex';
+};
+
+btnCloseSettings.onclick = () => {
+  modalSettings.style.display = 'none';
+  isMenuOpen = false;
+  checkOrientation();
+};
+
+// --- GAME LOOP ---
+function loop() {
+  if (!isPaused) {
+    player.update();
+
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      enemies[i].update();
+      if (enemies[i].hp <= 0) {
+        addSpark(enemies[i].x, enemies[i].y, enemies[i].color, 10, 6);
+        enemies.splice(i, 1);
+      }
+    }
+
+    processBladeCombat();
+
+    // Controle de ondas: reforços periódicos
+    waveTimer++;
+    if (waveTimer >= WAVE_INTERVAL) {
+      waveTimer = 0;
+      waveNumber++;
+      spawnWaveEnemy();
+      spawnWaveEnemy();
+    } else if (waveTimer % 140 === 0) {
+      spawnWaveEnemy();
+    }
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vx *= 0.94; p.vy *= 0.94;
+      p.life--;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const t = floatingTexts[i];
+      t.y += t.vy;
+      t.life--;
+      if (t.life <= 0) floatingTexts.splice(i, 1);
+    }
+
+    for (let i = trailParticles.length - 1; i >= 0; i--) {
+      trailParticles[i].life--;
+      if (trailParticles[i].life <= 0) trailParticles.splice(i, 1);
+    }
+
+    for (let i = confetti.length - 1; i >= 0; i--) {
+      const cf = confetti[i];
+      cf.x += cf.vx; cf.y += cf.vy;
+      cf.vy += 0.15;
+      cf.rot += cf.rotSpeed;
+      cf.life--;
+      if (cf.life <= 0) confetti.splice(i, 1);
+    }
+
+    frameCount++;
+
+    if (shakeIntensity > 0) shakeIntensity *= 0.9;
+    if (shakeIntensity < 0.1) shakeIntensity = 0;
+
+    // Atualizar HUD
+    document.getElementById('hp-bar').style.width = `${Math.max(0, (player.hp / player.maxHp) * 100)}%`;
+    document.getElementById('xp-bar').style.width = `${Math.min(100, (player.xp / player.nextXp) * 100)}%`;
+    document.getElementById('stats-text').innerText = `LVL: ${player.lvl} | Moedas: ${player.coins}`;
+    document.getElementById('wave-text').innerText = `Onda ${waveNumber}`;
+
+    // --- RENDERIZAÇÃO ---
+    const shakeX = shakeIntensity ? (Math.random() - 0.5) * shakeIntensity : 0;
+    const shakeY = shakeIntensity ? (Math.random() - 0.5) * shakeIntensity : 0;
+    // A câmera se afasta bem sutilmente conforme o jogador cresce de nível
+    const zoom = Math.max(0.82, Math.min(1, 1 - (player.radius - player.baseRadius) * 0.012));
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.save();
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-player.x - shakeX, -player.y - shakeY);
+
+    // Renderizar Mapa
+    for (let r = 0; r < MAP_ROWS; r++) {
+      for (let c = 0; c < MAP_COLS; c++) {
+        if (mapGrid[r][c] === 1) {
+          ctx.fillStyle = '#2c3e50';
+          ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+        } else {
+          ctx.fillStyle = (r + c) % 2 === 0 ? '#111319' : '#0d0f15';
+          ctx.fillRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+          ctx.strokeStyle = '#1a1d26';
+          ctx.strokeRect(c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+        }
+      }
+    }
+
+    // Poeira ambiente (só a que estiver perto da câmera, por performance)
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    ambientDust.forEach(d => {
+      if (Math.abs(d.x - player.x) > canvas.width && Math.abs(d.y - player.y) > canvas.height) return;
+      const bob = Math.sin(frameCount * d.speed * 0.02 + d.phase) * 6;
+      ctx.beginPath();
+      ctx.arc(d.x, d.y + bob, d.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Rastro do jogador
+    trailParticles.forEach(t => {
+      ctx.globalAlpha = Math.max(0, (t.life / t.maxLife) * 0.35);
+      ctx.fillStyle = t.color;
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, t.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    });
+
+    // Moedas no chão (com brilho pulsante)
+    worldCoins.forEach(c => {
+      const pulse = 1 + Math.sin(frameCount * 0.15 + c.x) * 0.15;
+      ctx.save();
+      ctx.shadowColor = '#f1c40f';
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = '#f1c40f';
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, 5 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#e67e22';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // Partículas (com fade)
+    particles.forEach(p => {
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    });
+
+    // Renderizar Inimigos
+    enemies.forEach(e => {
+      ctx.fillStyle = e.color;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Lâmina Giratória Inimiga
+      ctx.fillStyle = '#f39c12';
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, e.radius + 8, e.angle - e.bladeArc/2, e.angle + e.bladeArc/2);
+      ctx.lineTo(e.x, e.y);
+      ctx.fill();
+
+      // Olhos apontando na direção de movimento (dão vida ao inimigo)
+      const moveAng = (Math.abs(e.vx) + Math.abs(e.vy) > 0.05) ? Math.atan2(e.vy, e.vx) : e.angle;
+      const eyeOffset = e.radius * 0.45;
+      const eyeSpread = e.radius * 0.4;
+      for (let s = -1; s <= 1; s += 2) {
+        const ex = e.x + Math.cos(moveAng) * eyeOffset + Math.cos(moveAng + Math.PI / 2) * eyeSpread * s;
+        const ey = e.y + Math.sin(moveAng) * eyeOffset + Math.sin(moveAng + Math.PI / 2) * eyeSpread * s;
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(ex, ey, e.radius * 0.16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#222';
+        ctx.beginPath();
+        ctx.arc(ex + Math.cos(moveAng) * 1.2, ey + Math.sin(moveAng) * 1.2, e.radius * 0.08, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Barra de Vida
+      ctx.fillStyle = '#000';
+      ctx.fillRect(e.x - 16, e.y - e.radius - 10, 32, 4);
+      ctx.fillStyle = '#2ecc71';
+      ctx.fillRect(e.x - 16, e.y - e.radius - 10, Math.max(0, (e.hp / e.maxHp) * 32), 4);
+    });
+
+    // Renderizar Bola do Jogador (Com a Skin Selecionada)
+    drawPlayerSkin(player.x, player.y, player.radius);
+
+    // LÂMINA AZUL GIRATÓRIA COM LEVE BRILHO (cor original mantida: #00d2d3)
+    ctx.save();
+    ctx.shadowColor = '#00d2d3';
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = '#00d2d3';
+    ctx.beginPath();
+    ctx.arc(
+      player.x,
+      player.y,
+      player.radius + player.bladeReach,
+      player.angle - player.bladeArc / 2,
+      player.angle + player.bladeArc / 2
+    );
+    ctx.lineTo(player.x, player.y);
+    ctx.fill();
+    ctx.restore();
+
+    // Números flutuantes (dano/xp/moedas)
+    floatingTexts.forEach(t => {
+      ctx.globalAlpha = Math.max(0, t.life / t.maxLife);
+      ctx.fillStyle = t.color;
+      ctx.font = `bold ${t.size}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(t.text, t.x, t.y);
+      ctx.globalAlpha = 1;
+    });
+
+    // Confete do level up (desenhado por cima de tudo, ainda em espaço de mundo)
+    confetti.forEach(cf => {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, cf.life / cf.maxLife);
+      ctx.translate(cf.x, cf.y);
+      ctx.rotate(cf.rot);
+      ctx.fillStyle = cf.color;
+      ctx.fillRect(-cf.size / 2, -cf.size / 2, cf.size, cf.size);
+      ctx.restore();
+    });
+
+    ctx.restore();
+
+    // Vinheta sutil para dar profundidade (espaço de tela)
+    const vignette = ctx.createRadialGradient(
+      canvas.width / 2, canvas.height / 2, canvas.height * 0.35,
+      canvas.width / 2, canvas.height / 2, canvas.height * 0.75
+    );
+    vignette.addColorStop(0, 'rgba(0,0,0,0)');
+    vignette.addColorStop(1, 'rgba(0,0,0,0.45)');
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // --- MINIMAPA ---
+    mctx.clearRect(0, 0, minimap.width, minimap.height);
+    const mmScale = minimap.width / (MAP_COLS * TILE_SIZE);
+    mctx.fillStyle = 'rgba(20,20,30,0.4)';
+    mctx.fillRect(0, 0, minimap.width, minimap.height);
+    enemies.forEach(e => {
+      mctx.fillStyle = e.type === 'boss' ? '#ff2d55' : '#e74c3c';
+      const r = e.type === 'boss' ? 4 : 2;
+      mctx.beginPath();
+      mctx.arc(e.x * mmScale, e.y * mmScale, r, 0, Math.PI * 2);
+      mctx.fill();
+    });
+    mctx.fillStyle = '#00d2d3';
+    mctx.beginPath();
+    mctx.arc(player.x * mmScale, player.y * mmScale, 3.5, 0, Math.PI * 2);
+    mctx.fill();
+  }
+
+  requestAnimationFrame(loop);
+}
+
+checkOrientation();
+loop();
+</script>
+</body>
+</html>
